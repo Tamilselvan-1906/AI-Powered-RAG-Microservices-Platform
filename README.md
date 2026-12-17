@@ -1,5 +1,7 @@
 # AI-Powered RAG Microservices Platform
 
+**Live demo:** https://ai-rag-microservices-java.onrender.com
+
 A Spring Boot RAG (Retrieval-Augmented Generation) service that ingests documents, embeds them
 locally with an ONNX sentence-transformer, routes each question between retrieval-grounded
 answering and a direct LLM call, and publishes analytics events to Kafka.
