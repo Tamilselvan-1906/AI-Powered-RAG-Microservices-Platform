@@ -84,3 +84,6 @@ build/
 # Test coverage
 jacoco.exec
 *.exec
+# Runtime data (ONNX cache, vector store snapshots)
+data/
+

@@ -1,0 +1,128 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: ai-rag-microservices-platform
+  profiles:
+    default: local
+  autoconfigure:
+    # Kafka configuration is explicit and conditional (see KafkaConfig) so the app can
+    # start with Kafka disabled (local zero-config mode, tests, Render free instance).
+    # Security is JWT-only: no generated in-memory user is needed.
+    exclude:
+      - org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+      - org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration
+  datasource:
+    url: jdbc:h2:mem:ragdb;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: false
+  jackson:
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-request-size: 1MB
+
+  # Spring AI OpenAI-compatible client. Groq is the default provider; any
+  # OpenAI-compatible endpoint can be used by changing GROQ_BASE_URL / GROQ_MODEL.
+  # A placeholder key keeps auto-configuration happy; LlmRouterService refuses to
+  # make a network call when no real GROQ_API_KEY is configured.
+  ai:
+    openai:
+      api-key: ${GROQ_API_KEY:local-no-key}
+      base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+      chat:
+        options:
+          model: ${GROQ_MODEL:openai/gpt-oss-20b}
+          temperature: ${LLM_TEMPERATURE:0.2}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+app:
+  data-dir: ${APP_DATA_DIR:./data}
+  llm:
+    live-enabled: ${LLM_LIVE_ENABLED:true}
+    provider-name: ${LLM_PROVIDER_NAME:groq}
+    model: ${GROQ_MODEL:openai/gpt-oss-20b}
+  rag:
+    top-k: ${RAG_TOP_K:5}
+    max-context-chunks: ${RAG_MAX_CONTEXT_CHUNKS:5}
+    similarity-floor: ${RAG_SIMILARITY_FLOOR:0.35}
+    chunk-size-tokens: ${RAG_CHUNK_SIZE_TOKENS:60}
+    max-content-characters: ${RAG_MAX_CONTENT_CHARACTERS:200000}
+  vector-store:
+    path: ${VECTOR_STORE_PATH:}
+    persist: ${VECTOR_STORE_PERSIST:false}
+  embedding:
+    tokenizer-resource: classpath:onnx/all-MiniLM-L6-v2/tokenizer.json
+    model-resource: ${EMBEDDING_MODEL_PATH:https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/onnx/model_quantized.onnx}
+    cache-dir: ${EMBEDDING_CACHE_DIR:${APP_DATA_DIR:./data}/onnx-cache}
+    max-length: ${EMBEDDING_MAX_LENGTH:256}
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    allow-ephemeral-secret: ${JWT_ALLOW_EPHEMERAL_SECRET:true}
+  cors:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://localhost:4200,http://localhost:5173,http://localhost:8080,http://127.0.0.1:8080}
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    consumer-group: ${KAFKA_CONSUMER_GROUP:ai-rag-platform}
+    topics:
+      document-ingested: ${KAFKA_TOPIC_DOCUMENT_INGESTED:document.ingested}
+      query-processed: ${KAFKA_TOPIC_QUERY_PROCESSED:query.processed}
+  seed-demo-data: ${SEED_DEMO_DATA:true}
+  demo-username: ${DEMO_DATA_USERNAME:system}
+  security:
+    require-auth: ${REQUIRE_AUTH:true}
+  events:
+    max-entries: ${EVENT_LOG_MAX_ENTRIES:250}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      llmRouter:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 100
+        slow-call-duration-threshold: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        wait-duration-in-open-state: 30s
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: false
+        subscribe-events: false
+  retry:
+    instances:
+      llmRouter:
+        max-attempts: 3
+        wait-duration: 1s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - java.lang.IllegalStateException
+        ignore-exceptions:
+          - java.lang.IllegalArgumentException
+
+logging:
+  level:
+    root: INFO
+    com.example.AI_microservices: INFO
+    org.springframework.ai: WARN
+    org.hibernate: WARN
+    org.apache.kafka: WARN
+    io.github.resilience4j: INFO

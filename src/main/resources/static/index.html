@@ -1,615 +1,554 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI RAG Assistant</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 900px;
-            height: 90vh;
-            background: white;
-            border-radius: 20px;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
-
-        .header {
-            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px 30px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .header h1 {
-            font-size: 24px;
-            font-weight: 600;
-        }
-
-        .header .status {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 14px;
-        }
-
-        .status-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: #10b981;
-            animation: pulse 2s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        .tabs {
-            display: flex;
-            background: #f8fafc;
-            border-bottom: 1px solid #e2e8f0;
-        }
-
-        .tab {
-            padding: 15px 25px;
-            cursor: pointer;
-            border: none;
-            background: none;
-            font-size: 14px;
-            font-weight: 500;
-            color: #64748b;
-            transition: all 0.3s;
-            border-bottom: 2px solid transparent;
-        }
-
-        .tab:hover {
-            color: #667eea;
-            background: #f1f5f9;
-        }
-
-        .tab.active {
-            color: #667eea;
-            border-bottom-color: #667eea;
-            background: white;
-        }
-
-        .content {
-            flex: 1;
-            overflow: hidden;
-            display: flex;
-        }
-
-        .panel {
-            display: none;
-            width: 100%;
-            height: 100%;
-            flex-direction: column;
-        }
-
-        .panel.active {
-            display: flex;
-        }
-
-        /* Chat Panel */
-        .chat-messages {
-            flex: 1;
-            overflow-y: auto;
-            padding: 20px;
-            background: #f8fafc;
-        }
-
-        .message {
-            max-width: 80%;
-            margin-bottom: 15px;
-            padding: 12px 16px;
-            border-radius: 12px;
-            font-size: 14px;
-            line-height: 1.5;
-            animation: slideIn 0.3s ease;
-        }
-
-        @keyframes slideIn {
-            from {
-                opacity: 0;
-                transform: translateY(10px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .message.user {
-            background: #667eea;
-            color: white;
-            margin-left: auto;
-            border-bottom-right-radius: 4px;
-        }
-
-        .message.bot {
-            background: white;
-            color: #1e293b;
-            border: 1px solid #e2e8f0;
-            border-bottom-left-radius: 4px;
-        }
-
-        .message .meta {
-            font-size: 11px;
-            margin-top: 6px;
-            opacity: 0.7;
-        }
-
-        .message.bot .meta {
-            color: #667eea;
-        }
-
-        .chat-input {
-            display: flex;
-            padding: 20px;
-            background: white;
-            border-top: 1px solid #e2e8f0;
-            gap: 12px;
-        }
-
-        .chat-input input {
-            flex: 1;
-            padding: 12px 16px;
-            border: 2px solid #e2e8f0;
-            border-radius: 12px;
-            font-size: 14px;
-            outline: none;
-            transition: border-color 0.3s;
-        }
-
-        .chat-input input:focus {
-            border-color: #667eea;
-        }
-
-        .btn {
-            padding: 12px 24px;
-            border: none;
-            border-radius: 12px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .btn-primary {
-            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-            color: white;
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px -5px rgba(102, 126, 234, 0.4);
-        }
-
-        .btn-secondary {
-            background: #f1f5f9;
-            color: #64748b;
-        }
-
-        .btn-secondary:hover {
-            background: #e2e8f0;
-        }
-
-        /* Ingest Panel */
-        .ingest-form {
-            padding: 30px;
-            flex: 1;
-            overflow-y: auto;
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-        }
-
-        .form-group label {
-            display: block;
-            margin-bottom: 8px;
-            font-weight: 500;
-            color: #374151;
-            font-size: 14px;
-        }
-
-        .form-group input,
-        .form-group textarea {
-            width: 100%;
-            padding: 12px 16px;
-            border: 2px solid #e2e8f0;
-            border-radius: 12px;
-            font-size: 14px;
-            outline: none;
-            transition: border-color 0.3s;
-            font-family: inherit;
-        }
-
-        .form-group input:focus,
-        .form-group textarea:focus {
-            border-color: #667eea;
-        }
-
-        .form-group textarea {
-            min-height: 200px;
-            resize: vertical;
-        }
-
-        .result-box {
-            margin-top: 20px;
-            padding: 16px;
-            border-radius: 12px;
-            background: #f0fdf4;
-            border: 1px solid #86efac;
-            display: none;
-        }
-
-        .result-box.error {
-            background: #fef2f2;
-            border-color: #fca5a5;
-        }
-
-        .result-box.show {
-            display: block;
-        }
-
-        /* History Panel */
-        .history-list {
-            flex: 1;
-            overflow-y: auto;
-            padding: 20px;
-        }
-
-        .history-item {
-            background: white;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 16px;
-            margin-bottom: 12px;
-            cursor: pointer;
-            transition: all 0.3s;
-        }
-
-        .history-item:hover {
-            border-color: #667eea;
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.1);
-        }
-
-        .history-item .query {
-            font-weight: 600;
-            color: #1e293b;
-            margin-bottom: 6px;
-        }
-
-        .history-item .answer {
-            color: #64748b;
-            font-size: 13px;
-            line-height: 1.5;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-
-        .history-item .meta {
-            display: flex;
-            gap: 12px;
-            margin-top: 8px;
-            font-size: 12px;
-            color: #94a3b8;
-        }
-
-        .badge {
-            padding: 4px 10px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 500;
-        }
-
-        .badge-rag {
-            background: #dbeafe;
-            color: #1e40af;
-        }
-
-        .badge-direct {
-            background: #fef3c7;
-            color: #92400e;
-        }
-
-        .loading {
-            display: inline-block;
-            width: 20px;
-            height: 20px;
-            border: 3px solid #f3f4f6;
-            border-top-color: #667eea;
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-
-        .typing-indicator {
-            display: flex;
-            gap: 4px;
-            padding: 12px 16px;
-        }
-
-        .typing-indicator span {
-            width: 8px;
-            height: 8px;
-            background: #cbd5e1;
-            border-radius: 50%;
-            animation: bounce 1.4s infinite ease-in-out;
-        }
-
-        .typing-indicator span:nth-child(1) { animation-delay: 0s; }
-        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
-        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
-
-        @keyframes bounce {
-            0%, 80%, 100% { transform: scale(0); }
-            40% { transform: scale(1); }
-        }
-    </style>
-    <base target="_blank">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI RAG Microservices Platform</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111827;
+    --panel-2: #1f2937;
+    --border: #2a3648;
+    --text: #e5e7eb;
+    --muted: #94a3b8;
+    --accent: #6366f1;
+    --accent-2: #818cf8;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: radial-gradient(1200px 600px at 10% -10%, #1e293b 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .mono { font-family: 'Cascadia Code', Consolas, monospace; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 22px; border-bottom: 1px solid var(--border);
+    background: rgba(11, 17, 32, .85); backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 5;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .logo {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), #a855f7);
+    display: grid; place-items: center; font-size: 15px;
+  }
+  .header-right { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .dot.bad { background: var(--red); }
+  main { max-width: 1000px; margin: 0 auto; padding: 22px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px;
+  }
+  .auth-wrap { max-width: 420px; margin: 8vh auto 0; }
+  h1 { font-size: 22px; margin-bottom: 6px; }
+  h2 { font-size: 15px; margin-bottom: 12px; color: var(--text); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .tabs { display: flex; gap: 6px; margin: 18px 0; flex-wrap: wrap; }
+  .tab {
+    padding: 9px 16px; border-radius: 9px; border: 1px solid transparent;
+    background: transparent; color: var(--muted); cursor: pointer; font-size: 14px;
+  }
+  .tab:hover { color: var(--text); background: var(--panel-2); }
+  .tab.active { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+  .view { display: none; }
+  .view.active { display: block; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; }
+  input, textarea, select {
+    width: 100%; padding: 11px 13px; border-radius: 9px;
+    border: 1px solid var(--border); background: #0f172a; color: var(--text);
+    font-size: 14px; font-family: inherit;
+  }
+  textarea { min-height: 130px; resize: vertical; }
+  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  button {
+    border: none; border-radius: 9px; padding: 11px 18px; font-size: 14px;
+    cursor: pointer; font-family: inherit; font-weight: 500;
+  }
+  .primary { background: var(--accent); color: white; }
+  .primary:hover { background: var(--accent-2); }
+  .ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  .ghost:hover { border-color: var(--accent); }
+  .danger { background: transparent; color: var(--red); border: 1px solid #7f1d1d; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row > .grow { flex: 1; }
+  .split { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; }
+  @media (max-width: 820px) { .split { grid-template-columns: 1fr; } }
+  .messages { display: flex; flex-direction: column; gap: 12px; max-height: 46vh; overflow-y: auto; padding-right: 4px; }
+  .msg { border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { background: #1e2a45; border: 1px solid #2c3d63; align-self: flex-end; max-width: 85%; }
+  .msg.bot { background: var(--panel-2); border: 1px solid var(--border); max-width: 95%; }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .badge {
+    font-size: 11px; padding: 2px 9px; border-radius: 999px;
+    background: #0f172a; border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.rag { color: #a5b4fc; border-color: #3730a3; }
+  .badge.direct { color: #5eead4; border-color: #115e59; }
+  .badge.fallback { color: var(--amber); border-color: #78350f; }
+  .sources { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .source { font-size: 12px; color: var(--muted); border-left: 2px solid var(--accent); padding-left: 9px; }
+  .source b { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .event { border-bottom: 1px solid var(--border); padding: 10px 2px; font-size: 13px; }
+  .event .type { color: var(--accent-2); font-weight: 600; }
+  .event .payload { color: var(--muted); font-size: 12px; margin-top: 4px; word-break: break-word; }
+  pre {
+    background: #0f172a; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; overflow: auto; font-size: 12px; line-height: 1.5; max-height: 55vh;
+  }
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: #7f1d1d; color: #fecaca; padding: 11px 18px; border-radius: 9px;
+    font-size: 13px; display: none; z-index: 20; max-width: 90vw;
+  }
+  .toast.ok { background: #064e3b; color: #a7f3d0; }
+  .hidden { display: none !important; }
+  .spacer { height: 14px; }
+  .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px dashed var(--border); }
+</style>
 </head>
 <body>
-<div class="container">
-    <div class="header">
-        <h1>🤖 AI RAG Assistant</h1>
-        <div class="status">
-            <div class="status-dot"></div>
-            <span>Online</span>
-        </div>
-    </div>
+<header>
+  <div class="brand"><div class="logo">R</div> AI RAG Microservices Platform</div>
+  <div class="header-right">
+    <span><span id="healthDot" class="dot"></span> <span id="healthText">checking</span></span>
+    <span id="authState" class="hidden"></span>
+    <button id="logoutBtn" class="ghost hidden" style="padding:5px 12px;font-size:12px">Log out</button>
+  </div>
+</header>
 
+<main>
+  <!-- Auth -->
+  <section id="authView" class="auth-wrap">
+    <div class="card">
+      <h1 id="authTitle">Sign in</h1>
+      <p class="muted">JWT-protected demo of the Spring Boot RAG platform.</p>
+      <label>Username</label>
+      <input id="authUser" autocomplete="username" placeholder="e.g. demo_user">
+      <label>Password</label>
+      <input id="authPass" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+      <div class="spacer"></div>
+      <div class="row">
+        <button id="authSubmit" class="primary grow">Sign in</button>
+        <button id="authToggle" class="ghost">Create account</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- App -->
+  <section id="appView" class="hidden">
     <div class="tabs">
-        <button class="tab active" onclick="switchTab('chat')">💬 Chat</button>
-        <button class="tab" onclick="switchTab('ingest')">📄 Ingest Document</button>
-        <button class="tab" onclick="switchTab('history')">📚 History</button>
+      <button class="tab active" data-view="assistant">Assistant</button>
+      <button class="tab" data-view="documents">Documents</button>
+      <button class="tab" data-view="analytics">Analytics</button>
+      <button class="tab" data-view="system">System</button>
     </div>
 
-    <div class="content">
-        <!-- Chat Panel -->
-        <div class="panel active" id="chat-panel">
-            <div class="chat-messages" id="chat-messages">
-                <div class="message bot">
-                    <div>Hello! I'm your AI assistant with RAG capabilities. Ask me anything about your ingested documents, or I can answer general questions directly.</div>
-                    <div class="meta">AI Assistant • Just now</div>
-                </div>
-            </div>
-            <div class="chat-input">
-                <input
-                        type="text"
-                        id="chat-input"
-                        placeholder="Ask a question..."
-                        onkeypress="if(event.key==='Enter') sendMessage()"
-                >
-                <button class="btn btn-primary" onclick="sendMessage()">
-                    <span>Send</span>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
-                    </svg>
-                </button>
-            </div>
+    <div id="view-assistant" class="view active">
+      <div class="split">
+        <div class="card">
+          <div class="row" style="margin-bottom:12px">
+            <h2 style="margin:0" class="grow">Ask the knowledge base</h2>
+            <button id="newConversation" class="ghost" style="padding:7px 12px;font-size:12px">New conversation</button>
+          </div>
+          <div id="conversationLabel" class="muted mono" style="margin-bottom:10px"></div>
+          <div id="messages" class="messages"></div>
+          <div class="spacer"></div>
+          <textarea id="queryInput" placeholder="Ask about refunds, pricing, security, support... (Enter to send, Shift+Enter for newline)"></textarea>
+          <div class="spacer"></div>
+          <div class="row">
+            <button id="sendBtn" class="primary">Send query</button>
+            <span class="muted">Routes to RAG or direct LLM automatically.</span>
+          </div>
         </div>
-
-        <!-- Ingest Panel -->
-        <div class="panel" id="ingest-panel">
-            <div class="ingest-form">
-                <div class="form-group">
-                    <label>Document Source ID</label>
-                    <input type="text" id="source-id" placeholder="e.g., refund-policy.txt">
-                </div>
-                <div class="form-group">
-                    <label>Document Content</label>
-                    <textarea id="document-content" placeholder="Paste your document content here..."></textarea>
-                </div>
-                <button class="btn btn-primary" onclick="ingestDocument()">
-                    <span id="ingest-btn-text">Ingest Document</span>
-                </button>
-                <div class="result-box" id="ingest-result"></div>
-            </div>
+        <div class="card">
+          <h2>Conversation history</h2>
+          <div id="historyList" class="muted" style="font-size:13px">No messages yet.</div>
+          <div class="spacer"></div>
+          <h2>Recent documents</h2>
+          <div id="miniDocs" class="muted" style="font-size:13px">No documents.</div>
         </div>
-
-        <!-- History Panel -->
-        <div class="panel" id="history-panel">
-            <div class="history-list" id="history-list">
-                <div style="text-align: center; color: #94a3b8; padding: 40px;">
-                    Loading history...
-                </div>
-            </div>
-        </div>
+      </div>
     </div>
-</div>
+
+    <div id="view-documents" class="view">
+      <div class="split">
+        <div class="card">
+          <h2>Ingest a document</h2>
+          <label>Source id</label>
+          <input id="docSource" placeholder="e.g. onboarding-guide.md">
+          <label>Content</label>
+          <textarea id="docContent" placeholder="Paste text to chunk, embed and store..."></textarea>
+          <div class="spacer"></div>
+          <button id="ingestBtn" class="primary">Ingest document</button>
+          <p class="muted" style="margin-top:10px">Re-using a source id replaces the previous version.</p>
+        </div>
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
+            <h2 style="margin:0" class="grow">Indexed documents</h2>
+            <button id="refreshDocs" class="ghost" style="padding:6px 11px;font-size:12px">Refresh</button>
+          </div>
+          <div id="docTable"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="view-analytics" class="view">
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <h2 style="margin:0" class="grow">Analytics events</h2>
+          <select id="eventFilter" style="width:180px">
+            <option value="">All types</option>
+            <option value="document.ingested">document.ingested</option>
+            <option value="query.processed">query.processed</option>
+            <option value="llm.fallback">llm.fallback</option>
+          </select>
+          <button id="refreshEvents" class="ghost" style="padding:7px 12px;font-size:12px">Refresh</button>
+        </div>
+        <div id="eventMeta" class="muted" style="margin-bottom:8px"></div>
+        <div id="eventList"></div>
+      </div>
+    </div>
+
+    <div id="view-system" class="view">
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <h2 style="margin:0" class="grow">System health</h2>
+          <button id="refreshHealth" class="ghost" style="padding:7px 12px;font-size:12px">Refresh</button>
+        </div>
+        <div id="healthSummary"></div>
+        <div class="spacer"></div>
+        <pre id="healthJson" class="mono"></pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
 
 <script>
-    const API_BASE = 'http://localhost:8080/api';
-    let conversationId = 'web-' + Date.now();
+(() => {
+  const state = {
+    token: localStorage.getItem('rag_token') || '',
+    user: localStorage.getItem('rag_user') || '',
+    conversationId: localStorage.getItem('rag_conversation') || '',
+    registering: false,
+  };
 
-    function switchTab(tab) {
-        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  const $ = (id) => document.getElementById(id);
 
-        event.target.classList.add('active');
-        document.getElementById(tab + '-panel').classList.add('active');
+  function toast(message, ok = false) {
+    const el = $('toast');
+    el.textContent = message;
+    el.className = 'toast' + (ok ? ' ok' : '');
+    el.style.display = 'block';
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.style.display = 'none'; }, 4200);
+  }
 
-        if (tab === 'history') loadHistory();
+  async function api(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+    const response = await fetch(path, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+    if (response.status === 401 && state.token) {
+      logout();
+      throw new Error('Session expired, please sign in again.');
     }
-
-    function addMessage(text, isUser, meta = '') {
-        const messages = document.getElementById('chat-messages');
-        const div = document.createElement('div');
-        div.className = `message ${isUser ? 'user' : 'bot'}`;
-        div.innerHTML = `
-            <div>${escapeHtml(text)}</div>
-            ${meta ? `<div class="meta">${meta}</div>` : ''}
-        `;
-        messages.appendChild(div);
-        messages.scrollTop = messages.scrollHeight;
+    const text = await response.text();
+    let data = null;
+    if (text) { try { data = JSON.parse(text); } catch { data = text; } }
+    if (!response.ok) {
+      const detail = data && (data.error || data.message) ? (data.error || data.message) : response.statusText;
+      throw new Error(detail + ' (' + response.status + ')');
     }
+    return data;
+  }
 
-    function showTyping() {
-        const messages = document.getElementById('chat-messages');
-        const div = document.createElement('div');
-        div.className = 'message bot';
-        div.id = 'typing-indicator';
-        div.innerHTML = `
-            <div class="typing-indicator">
-                <span></span><span></span><span></span>
-            </div>
-        `;
-        messages.appendChild(div);
-        messages.scrollTop = messages.scrollHeight;
+  async function checkHealth() {
+    try {
+      const health = await fetch('/api/health').then(r => r.json());
+      $('healthDot').className = 'dot';
+      $('healthText').textContent = 'UP - ' + (health.database || 'database');
+    } catch {
+      $('healthDot').className = 'dot bad';
+      $('healthText').textContent = 'unreachable';
     }
+  }
 
-    function hideTyping() {
-        const el = document.getElementById('typing-indicator');
-        if (el) el.remove();
+  function showAuth() {
+    $('authView').classList.remove('hidden');
+    $('appView').classList.add('hidden');
+    $('logoutBtn').classList.add('hidden');
+    $('authState').classList.add('hidden');
+  }
+
+  function showApp() {
+    $('authView').classList.add('hidden');
+    $('appView').classList.remove('hidden');
+    $('logoutBtn').classList.remove('hidden');
+    $('authState').classList.remove('hidden');
+    $('authState').textContent = state.user ? 'signed in as ' + state.user : '';
+    if (!state.conversationId) newConversation();
+    renderConversationLabel();
+    loadHistory();
+    loadDocuments();
+    loadHealth();
+  }
+
+  function logout() {
+    state.token = '';
+    state.user = '';
+    state.conversationId = '';
+    localStorage.removeItem('rag_token');
+    localStorage.removeItem('rag_user');
+    localStorage.removeItem('rag_conversation');
+    $('messages').innerHTML = '';
+    $('historyList').innerHTML = '';
+    showAuth();
+  }
+
+  async function submitAuth() {
+    const username = $('authUser').value.trim();
+    const password = $('authPass').value;
+    if (!username || !password) { toast('Username and password are required'); return; }
+    const button = $('authSubmit');
+    button.disabled = true;
+    try {
+      const data = await api(state.registering ? '/api/auth/register' : '/api/auth/login', {
+        method: 'POST',
+        body: { username, password },
+      });
+      state.token = data.token;
+      state.user = data.username;
+      localStorage.setItem('rag_token', state.token);
+      localStorage.setItem('rag_user', state.user);
+      $('authPass').value = '';
+      toast('Welcome, ' + state.user, true);
+      showApp();
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      button.disabled = false;
     }
+  }
 
-    async function sendMessage() {
-        const input = document.getElementById('chat-input');
-        const text = input.value.trim();
-        if (!text) return;
+  function newConversation() {
+    state.conversationId = 'conv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    localStorage.setItem('rag_conversation', state.conversationId);
+    renderConversationLabel();
+    $('messages').innerHTML = '';
+  }
 
-        input.value = '';
-        addMessage(text, true);
-        showTyping();
+  function renderConversationLabel() {
+    $('conversationLabel').textContent = 'conversation: ' + state.conversationId;
+  }
 
-        try {
-            const response = await fetch(`${API_BASE}/query`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    query: text,
-                    conversationId: conversationId
-                })
-            });
-
-            hideTyping();
-
-            if (!response.ok) throw new Error('Failed to get response');
-
-            const data = await response.json();
-
-            const meta = `Intent: ${data.intentUsed} • Provider: ${data.providerUsed}${data.fallbackTriggered ? ' • Fallback' : ''}`;
-            addMessage(data.answer, false, meta);
-        } catch (error) {
-            hideTyping();
-            addMessage('Sorry, I encountered an error. Please make sure the backend is running on localhost:8080.', false, 'Error');
-        }
+  function addMessage(role, text, extras = {}) {
+    const el = document.createElement('div');
+    el.className = 'msg ' + role;
+    el.textContent = text;
+    if (extras.intent || extras.provider || extras.fallback) {
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      if (extras.intent) meta.innerHTML += '<span class="badge ' + (extras.intent === 'RAG_QUERY' ? 'rag' : 'direct') + '">' + extras.intent + '</span>';
+      if (extras.provider) meta.innerHTML += '<span class="badge">' + extras.provider + '</span>';
+      if (extras.fallback) meta.innerHTML += '<span class="badge fallback">fallback</span>';
+      el.appendChild(meta);
     }
-
-    async function ingestDocument() {
-        const sourceId = document.getElementById('source-id').value.trim();
-        const content = document.getElementById('document-content').value.trim();
-        const resultBox = document.getElementById('ingest-result');
-        const btnText = document.getElementById('ingest-btn-text');
-
-        if (!sourceId || !content) {
-            resultBox.className = 'result-box error show';
-            resultBox.textContent = 'Please fill in both fields';
-            return;
-        }
-
-        btnText.innerHTML = '<div class="loading"></div> Processing...';
-
-        try {
-            const response = await fetch(`${API_BASE}/ingest`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    content: content,
-                    sourceId: sourceId
-                })
-            });
-
-            const data = await response.json();
-
-            resultBox.className = 'result-box show';
-            resultBox.innerHTML = `
-                <strong>✅ Success!</strong><br>
-                Source ID: ${data.sourceId}<br>
-                Chunks Created: ${data.chunksCreated}<br>
-                Status: ${data.status}
-            `;
-
-            document.getElementById('source-id').value = '';
-            document.getElementById('document-content').value = '';
-        } catch (error) {
-            resultBox.className = 'result-box error show';
-            resultBox.textContent = 'Error: ' + error.message;
-        } finally {
-            btnText.textContent = 'Ingest Document';
-        }
+    if (extras.sources && extras.sources.length) {
+      const sources = document.createElement('div');
+      sources.className = 'sources';
+      for (const source of extras.sources) {
+        const item = document.createElement('div');
+        item.className = 'source';
+        item.innerHTML = '<b>' + escapeHtml(source.sourceId) + '</b> - chunk ' + source.chunkIndex +
+          ' - score ' + source.score + '<br>' + escapeHtml(source.snippet || '');
+        sources.appendChild(item);
+      }
+      el.appendChild(sources);
     }
+    $('messages').appendChild(el);
+    $('messages').scrollTop = $('messages').scrollHeight;
+  }
 
-    async function loadHistory() {
-        const list = document.getElementById('history-list');
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
 
-        try {
-            const response = await fetch(`${API_BASE}/query/history/${conversationId}`);
-            const data = await response.json();
-
-            if (data.length === 0) {
-                list.innerHTML = '<div style="text-align: center; color: #94a3b8; padding: 40px;">No conversation history yet</div>';
-                return;
-            }
-
-            list.innerHTML = data.map(item => `
-                <div class="history-item">
-                    <div class="query">${escapeHtml(item.queryText)}</div>
-                    <div class="answer">${escapeHtml(item.responseText)}</div>
-                    <div class="meta">
-                        <span class="badge ${item.intentUsed === 'RAG_QUERY' ? 'badge-rag' : 'badge-direct'}">
-                            ${item.intentUsed}
-                        </span>
-                        <span>${item.providerUsed}</span>
-                        <span>${new Date(item.timestamp).toLocaleString()}</span>
-                    </div>
-                </div>
-            `).join('');
-        } catch (error) {
-            list.innerHTML = '<div style="text-align: center; color: #94a3b8; padding: 40px;">Failed to load history</div>';
-        }
+  async function sendQuery() {
+    const input = $('queryInput');
+    const query = input.value.trim();
+    if (!query) return;
+    const button = $('sendBtn');
+    button.disabled = true;
+    addMessage('user', query);
+    input.value = '';
+    try {
+      const response = await api('/api/query', {
+        method: 'POST',
+        body: { query, conversationId: state.conversationId },
+      });
+      addMessage('bot', response.answer, {
+        intent: response.intentUsed,
+        provider: response.providerUsed,
+        fallback: response.fallbackTriggered,
+        sources: response.sources,
+      });
+      state.conversationId = response.conversationId;
+      localStorage.setItem('rag_conversation', state.conversationId);
+      renderConversationLabel();
+      loadHistory();
+    } catch (error) {
+      toast(error.message);
+      addMessage('bot', 'Request failed: ' + error.message);
+    } finally {
+      button.disabled = false;
+      input.focus();
     }
+  }
 
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+  async function loadHistory() {
+    try {
+      const page = await api('/api/query/history?page=0&size=10');
+      const items = page.items || [];
+      $('historyList').innerHTML = items.length
+        ? items.map((m) =>
+            '<div style="padding:7px 0;border-bottom:1px solid var(--border)">' +
+            '<div style="color:var(--text)">' + escapeHtml(m.queryText.slice(0, 90)) + '</div>' +
+            '<div style="font-size:11px">' + escapeHtml(m.intentUsed) + ' - ' + escapeHtml(m.providerUsed) +
+            ' - ' + new Date(m.timestamp).toLocaleTimeString() + '</div></div>').join('')
+        : '<span>No messages yet.</span>';
+    } catch (error) {
+      $('historyList').textContent = error.message;
     }
+  }
 
-    document.getElementById('chat-input').focus();
+  async function loadDocuments() {
+    try {
+      const data = await api('/api/documents');
+      const documents = data.documents || [];
+      $('docTable').innerHTML = documents.length
+        ? '<table><thead><tr><th>Source</th><th>Chunks</th><th>Chars</th><th>By</th></tr></thead><tbody>' +
+          documents.map((d) => '<tr><td class="mono">' + escapeHtml(d.sourceId) + '</td><td>' + d.chunkCount +
+            '</td><td>' + d.charCount + '</td><td>' + escapeHtml(d.ingestedBy) + '</td></tr>').join('') +
+          '</tbody></table>'
+        : '<p class="muted">No documents indexed.</p>';
+      $('miniDocs').innerHTML = documents.length
+        ? documents.slice(0, 5).map((d) => '<div style="padding:4px 0">' + escapeHtml(d.sourceId) + '</div>').join('')
+        : '<span>No documents.</span>';
+    } catch (error) {
+      $('docTable').textContent = error.message;
+    }
+  }
+
+  async function ingestDocument() {
+    const sourceId = $('docSource').value.trim();
+    const content = $('docContent').value.trim();
+    if (!sourceId || !content) { toast('Source id and content are required'); return; }
+    const button = $('ingestBtn');
+    button.disabled = true;
+    try {
+      const result = await api('/api/ingest', { method: 'POST', body: { sourceId, content } });
+      toast(result.status + ': ' + result.sourceId + ' (' + result.chunksCreated + ' chunks)', true);
+      $('docContent').value = '';
+      loadDocuments();
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function loadEvents() {
+    try {
+      const type = $('eventFilter').value;
+      const data = await api('/api/events?limit=100' + (type ? '&type=' + encodeURIComponent(type) : ''));
+      $('eventMeta').textContent = 'transport: ' + data.transport + ' - total recorded: ' + data.totalRecorded;
+      $('eventList').innerHTML = (data.events || []).length
+        ? data.events.map((e) =>
+            '<div class="event"><span class="type">' + escapeHtml(e.type) + '</span> ' +
+            '<span class="muted">[' + escapeHtml(e.transport) + '] ' + new Date(e.timestamp).toLocaleTimeString() + '</span>' +
+            '<div class="payload mono">' + escapeHtml(JSON.stringify(e.payload)) + '</div></div>').join('')
+        : '<p class="muted">No events recorded yet.</p>';
+    } catch (error) {
+      $('eventList').textContent = error.message;
+    }
+  }
+
+  async function loadHealth() {
+    try {
+      const health = await fetch('/api/health').then(r => r.json());
+      $('healthJson').textContent = JSON.stringify(health, null, 2);
+      const rows = [
+        ['Status', health.status],
+        ['Database', health.database],
+        ['LLM', health.llm ? health.llm.provider + ' / ' + health.llm.model + (health.llm.configured ? ' (configured)' : ' (no API key - extractive fallback)') : '-'],
+        ['Embeddings', health.embeddings ? health.embeddings.engine : '-'],
+        ['Vector store', health.vectorStore ? health.vectorStore.documents + ' docs / ' + health.vectorStore.chunks + ' chunks (' + health.vectorStore.persistence + ')' : '-'],
+        ['Events', health.events ? health.events.transport + ' transport' : '-'],
+        ['Auth', health.auth ? (health.auth.required ? 'JWT required' : 'open') : '-'],
+        ['Circuit breaker', health.circuitBreaker],
+      ];
+      $('healthSummary').innerHTML = rows.map(([k, v]) =>
+        '<div class="kv"><span class="muted">' + escapeHtml(k) + '</span><span>' + escapeHtml(v ?? '-') + '</span></div>').join('');
+    } catch (error) {
+      $('healthSummary').textContent = error.message;
+    }
+  }
+
+  // Wiring
+  $('authSubmit').addEventListener('click', submitAuth);
+  $('authPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitAuth(); });
+  $('authToggle').addEventListener('click', () => {
+    state.registering = !state.registering;
+    $('authTitle').textContent = state.registering ? 'Create account' : 'Sign in';
+    $('authSubmit').textContent = state.registering ? 'Register' : 'Sign in';
+    $('authToggle').textContent = state.registering ? 'Have an account?' : 'Create account';
+  });
+  $('logoutBtn').addEventListener('click', logout);
+  $('sendBtn').addEventListener('click', sendQuery);
+  $('queryInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuery(); }
+  });
+  $('newConversation').addEventListener('click', () => { newConversation(); $('messages').innerHTML = ''; });
+  $('ingestBtn').addEventListener('click', ingestDocument);
+  $('refreshDocs').addEventListener('click', loadDocuments);
+  $('refreshEvents').addEventListener('click', loadEvents);
+  $('eventFilter').addEventListener('change', loadEvents);
+  $('refreshHealth').addEventListener('click', loadHealth);
+
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+      tab.classList.add('active');
+      $('view-' + tab.dataset.view).classList.add('active');
+      if (tab.dataset.view === 'analytics') loadEvents();
+      if (tab.dataset.view === 'documents') loadDocuments();
+      if (tab.dataset.view === 'system') loadHealth();
+    });
+  });
+
+  checkHealth();
+  if (state.token) showApp(); else showAuth();
+})();
 </script>
 </body>
 </html>

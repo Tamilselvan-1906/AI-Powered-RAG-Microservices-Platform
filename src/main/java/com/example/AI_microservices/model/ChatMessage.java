@@ -1,7 +1,14 @@
 package com.example.AI_microservices.model;
 
-import jakarta.persistence.*;
-import java.time.LocalDateTime;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
 
 @Entity
 @Table(name = "chat_messages")
@@ -11,51 +18,49 @@ public class ChatMessage {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "conversation_id", nullable = false, length = 255)
+    @Column(name = "username", nullable = false, length = 64)
+    private String username;
+
+    @Column(name = "conversation_id", nullable = false, length = 100)
     private String conversationId;
 
-    @Column(name = "query_text", nullable = false, columnDefinition = "TEXT")
+    @Lob
+    @Column(name = "query_text", nullable = false)
     private String queryText;
 
-    @Column(name = "response_text", nullable = false, columnDefinition = "TEXT")
+    @Lob
+    @Column(name = "response_text", nullable = false)
     private String responseText;
 
-    @Column(name = "intent_used", length = 50)
+    @Column(name = "intent_used", nullable = false, length = 50)
     private String intentUsed;
 
-    @Column(name = "provider_used", length = 50)
+    @Column(name = "provider_used", nullable = false, length = 50)
     private String providerUsed;
 
     @Column(name = "timestamp", nullable = false)
-    private LocalDateTime timestamp;
+    private Instant timestamp;
 
-    public ChatMessage() {}
+    public ChatMessage() {
+    }
 
-    public ChatMessage(String conversationId, String queryText, String responseText,
+    public ChatMessage(String username, String conversationId, String queryText, String responseText,
                        String intentUsed, String providerUsed) {
+        this.username = username;
         this.conversationId = conversationId;
         this.queryText = queryText;
         this.responseText = responseText;
         this.intentUsed = intentUsed;
         this.providerUsed = providerUsed;
-        this.timestamp = LocalDateTime.now();
+        this.timestamp = Instant.now();
     }
 
-    // Getters
     public Long getId() { return id; }
+    public String getUsername() { return username; }
     public String getConversationId() { return conversationId; }
     public String getQueryText() { return queryText; }
     public String getResponseText() { return responseText; }
     public String getIntentUsed() { return intentUsed; }
     public String getProviderUsed() { return providerUsed; }
-    public LocalDateTime getTimestamp() { return timestamp; }
-
-    // Setters
-    public void setId(Long id) { this.id = id; }
-    public void setConversationId(String conversationId) { this.conversationId = conversationId; }
-    public void setQueryText(String queryText) { this.queryText = queryText; }
-    public void setResponseText(String responseText) { this.responseText = responseText; }
-    public void setIntentUsed(String intentUsed) { this.intentUsed = intentUsed; }
-    public void setProviderUsed(String providerUsed) { this.providerUsed = providerUsed; }
-    public void setTimestamp(LocalDateTime timestamp) { this.timestamp = timestamp; }
+    public Instant getTimestamp() { return timestamp; }
 }

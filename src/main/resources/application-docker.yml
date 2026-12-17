@@ -1,0 +1,28 @@
+# Full local stack: MySQL 8 + Kafka + the Spring Boot app.
+# Activated by docker-compose.yml (SPRING_PROFILES_ACTIVE=docker).
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://mysql:3306/ai_microservices?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${MYSQL_USER:raguser}
+    password: ${MYSQL_PASSWORD:ragpass}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:29092}
+
+app:
+  vector-store:
+    path: ${VECTOR_STORE_PATH:/app/data/vector-store.json}
+    persist: true
+  embedding:
+    cache-dir: ${EMBEDDING_CACHE_DIR:/app/data/onnx-cache}
+  jwt:
+    allow-ephemeral-secret: false
+    # JWT_SECRET must be provided via environment (>= 32 bytes).
+  kafka:
+    enabled: true

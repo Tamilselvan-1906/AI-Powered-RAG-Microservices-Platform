@@ -1,325 +1,229 @@
-# 🧠 AI-Powered RAG Microservices Platform
+# AI-Powered RAG Microservices Platform
 
-> **Legacy implementation — start with the Python version:** This repository preserves the original Java/Spring Boot implementation for reference. The current, actively measured Python implementation is **[AI-RAG-Services](https://github.com/Tamilselvan-19/AI-RAG-Services)** — see its README results table for the labeled retrieval evaluation, chunk/threshold/backend experiments, OCR measurements, and failure analysis. Please use that repository for new work.
+A Spring Boot RAG (Retrieval-Augmented Generation) service that ingests documents, embeds them
+locally with an ONNX sentence-transformer, routes each question between retrieval-grounded
+answering and a direct LLM call, and publishes analytics events to Kafka.
 
-<div align="center">
+- **Java 21** / Spring Boot 4.1
+- **Spring AI** with an OpenAI-compatible chat provider (Groq by default)
+- **Local ONNX embeddings** - all-MiniLM-L6-v2 runs in-process (no embedding API key)
+- **Apache Kafka** event pipeline for ingestion and query analytics
+- **MySQL** in Docker, **H2** for zero-config local runs and the free Render deployment
+- **Spring Security + JWT** auth, per-user conversation history
+- **Resilience4j** circuit breaker + retry with a graceful fallback
+- Single-page dashboard served from `src/main/resources/static`
 
-![Java](https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.0-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
-![Spring AI](https://img.shields.io/badge/Spring%20AI-2.0.0-6DB33F?style=for-the-badge)
-![Kafka](https://img.shields.io/badge/Kafka-Event%20Streaming-231F20?style=for-the-badge&logo=apachekafka&logoColor=white)
-![MySQL](https://img.shields.io/badge/MySQL-Persistence-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
-
-
-**An enterprise-style AI agent orchestration platform built with Spring Boot + Spring AI — combining intent-based RAG routing, local embeddings, JWT security, Kafka event streaming, and resilient LLM calls behind a clean REST API.**
-
-[Features](#-features) · [Architecture](#-architecture) · [Quick Start](#-quick-start) · [API Reference](#-api-reference) · [Configuration](#-configuration)
-
-</div>
-
----
-
-## 📌 Overview
-
-This platform is a **Spring Boot microservice** that turns raw text documents into a queryable knowledge base and routes every incoming question to the right answering strategy automatically:
-
-- **Smart Intent Routing** — a lightweight classifier decides whether a query needs document-grounded retrieval (**RAG_QUERY**) or can go straight to the LLM (**DIRECT_LLM**), combining rule-based pattern/keyword matching with a semantic similarity fallback.
-- **Local, Free Embeddings** — document chunks are embedded on-device with `all-MiniLM-L6-v2` (ONNX runtime via Spring AI Transformers) — no embedding API key required.
-- **In-Memory Vector Store** — Spring AI's `SimpleVectorStore` powers similarity search over ingested chunks.
-- **Pluggable LLM Backend** — chat completions are routed through Spring AI's OpenAI-compatible client, pointed at **Groq's** free-tier Llama 3 endpoint by default.
-- **Resilience Built In** — every LLM call is wrapped with a Resilience4j circuit breaker + retry policy and a graceful fallback response.
-- **Event-Driven Pipeline** — Kafka topics decouple document ingestion and query analytics from the request/response path.
-- **JWT-Secured API** — Spring Security + stateless JWT auth protects the platform, with public endpoints carved out for the chat/query/demo surface.
-- **Conversation Memory** — chat turns are persisted to MySQL and retrievable per `conversationId`.
-- **Built-in Web UI** — a self-contained dashboard (`static/index.html`) is served directly by the Spring Boot app for quick manual testing.
-
----
-
-## ✨ Features
-
-| Feature | Details |
-|---|---|
-| 🎯 **Intent Classification** | Regex + keyword rules for general-knowledge queries, semantic-search fallback (cosine floor `0.35`) for document-grounded ones |
-| 📚 **Document Ingestion** | Token-based chunking (`TokenTextSplitter`, chunk size 60) with source-ID tagging for traceability |
-| 🔎 **Vector Retrieval** | In-memory `SimpleVectorStore` similarity search, top-K context assembly for grounded prompts |
-| 🤖 **LLM Routing** | Spring AI `ChatClient` / `OpenAiChatModel` against a Groq-hosted Llama 3 model (OpenAI-compatible API) |
-| 🛡️ **Resilience** | `@CircuitBreaker` + `@Retry` (Resilience4j) around every LLM call, with a friendly fallback message |
-| ⚡ **Async Event Pipeline** | Kafka topics `document.ingested` and `query.processed` for decoupled ingestion and analytics |
-| 🔐 **JWT Authentication** | Register/login endpoints issue signed JWTs; `JwtAuthFilter` enforces auth on protected routes |
-| 💾 **Conversation History** | Every query + answer pair persisted to MySQL (`chat_messages`) via Spring Data JPA |
-| 🌐 **REST API** | Clean JSON endpoints for querying, ingesting, retrieval testing, and auth |
-| 🖥️ **Embedded Web UI** | Tabbed HTML/CSS/JS dashboard shipped in `src/main/resources/static` |
-| ⚙️ **CORS Configured** | Explicit allowed origins for local frontend development (`3000`, `4200`, `8080`, etc.) |
-
----
-
-## 🏗️ Architecture
+## Architecture
 
 ```
-                          ┌─────────────────────────┐
-                          │   Client / Web UI        │
-                          │  (static/index.html)     │
-                          └────────────┬─────────────┘
-                                       │  REST (JWT-protected)
-                                       ▼
-                          ┌─────────────────────────┐
-                          │      QueryController      │
-                          │        /api/query         │
-                          └────────────┬─────────────┘
-                                       │
-                                       ▼
-                     ┌─────────────────────────────────┐
-                     │   IntentClassificationService     │
-                     │  Pattern/keyword rules  ──►  or   │
-                     │  Semantic search (score ≥ 0.35)   │
-                     └───────┬───────────────┬──────────┘
-                     RAG_QUERY│               │DIRECT_LLM
-                              ▼               │
-                 ┌─────────────────────┐      │
-                 │ DocumentIngestion    │      │
-                 │ Service (retrieval)  │      │
-                 │  SimpleVectorStore   │      │
-                 │  (MiniLM embeddings) │      │
-                 └──────────┬───────────┘      │
-                            │ context           │
-                            ▼                   ▼
-                    ┌───────────────────────────────┐
-                    │        LlmRouterService         │
-                    │  Spring AI OpenAiChatModel       │
-                    │  (Groq · Llama 3) + Resilience4j │
-                    │  circuit breaker / retry /       │
-                    │  fallback response                │
-                    └────────────────┬─────────────────┘
-                                     │
-                     ┌───────────────┼────────────────┐
-                     ▼                                 ▼
-        ┌─────────────────────┐           ┌─────────────────────────┐
-        │  ChatHistoryService   │           │   QueryEventProducer     │
-        │  → MySQL (JPA)         │           │   → Kafka "query.processed"│
-        └─────────────────────┘           └─────────────────────────┘
-
-  Document Ingestion (async path)
-  ┌─────────────────┐   Kafka "document.ingested"   ┌───────────────────────┐
-  │ IngestionController │ ─────────────────────────► │ DocumentEventConsumer  │
-  │   /api/ingest        │                            │  → chunk + embed +     │
-  └─────────────────┘                                │    store in vector DB  │
-                                                       └───────────────────────┘
+                       +---------------------------+
+   Browser / curl ---> |  Spring Boot REST API     |
+                       |  /api/auth  /api/query    |
+                       |  /api/ingest /api/events  |
+                       +------------+--------------+
+                                    |
+              +---------------------+----------------------+
+              |                     |                      |
+      +-------v------+     +--------v--------+     +-------v--------+
+      | JWT security |     | RAG pipeline    |     | Analytics events|
+      | users (JPA)  |     | intent router   |     | EventPublisher  |
+      +-------+------+     | retrieval       |     +---+--------+----+
+              |            | LLM (resilient) |         |        |
+      +-------v------+     +---+---------+---+         |        |
+      | MySQL / H2   |         |         |             |        |
+      +--------------+  +------v--+  +---v--------+  Kafka   in-process
+                        | ONNX    |  | SimpleVector|         event log
+                        | MiniLM  |  | Store (H2 / |
+                        | embed   |  | snapshot)   |
+                        +---------+  +-------------+
 ```
 
----
+### RAG vs direct LLM routing
 
-## ⚡ Quick Start
+`IntentClassificationService` embeds the question and searches the vector store first:
 
-### Prerequisites
+1. If the best chunk clears `RAG_SIMILARITY_FLOOR` (default `0.35`), the question is answered with
+   numbered context chunks (`RAG_QUERY`) and the response cites each source.
+2. Otherwise the question goes straight to the chat model (`DIRECT_LLM`) without polluting the
+   prompt with weak matches.
 
-- Java 21+
-- Maven (or use the bundled `./mvnw`)
-- MySQL running locally
-- Kafka + Zookeeper (via the provided `docker-compose.yml`)
-- A free [Groq](https://console.groq.com/) API key (OpenAI-compatible endpoint)
+The chat call is wrapped in `@CircuitBreaker` + `@Retry` (instance `llmRouter`). When the provider
+is down, out of quota, or no API key is configured, the fallback returns the retrieved excerpts
+(for RAG) or a friendly notice, and records an `llm.fallback` event.
 
-### 1. Clone the repository
+## Quick start (local, zero config)
+
+Requirements: JDK 21+ (the Maven build targets Java 21).
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Then open http://localhost:8080.
+
+Defaults: H2 in-memory database, in-process event transport, demo knowledge base seeded on
+startup. The first start downloads the quantized ONNX embedding model (~23 MB) into
+`data/onnx-cache`; later starts reuse it.
+
+No Groq key? The app still answers RAG questions with the extracted context (fallback mode).
+To use a real model:
+
+```powershell
+$env:GROQ_API_KEY = "gsk_..."
+$env:GROQ_MODEL = "openai/gpt-oss-20b"
+.\mvnw.cmd spring-boot:run
+```
+
+## Full stack with Docker (MySQL + Kafka)
+
+```powershell
+Copy-Item .env.example .env
+# edit .env: set JWT_SECRET (>= 32 chars) and optionally GROQ_API_KEY
+docker compose up --build
+```
+
+This starts MySQL 8, Kafka (KRaft, no ZooKeeper), and the app on http://localhost:8080 with the
+`docker` Spring profile:
+- MySQL for users/history/ingestion catalog
+- Kafka topics `document.ingested` and `query.processed`, consumed into the analytics log
+- Vector store snapshot persisted in the `app-data` volume
+
+## Configuration
+
+All settings have defaults; override with environment variables.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP port (Render sets this automatically) |
+| `SPRING_PROFILES_ACTIVE` | `local` | `docker` = MySQL + Kafka; `render` = H2 file + local events |
+| `APP_DATA_DIR` | `./data` (`/tmp` on Render) | Vector store snapshot, ONNX cache, H2 files |
+| `GROQ_API_KEY` | - | OpenAI-compatible chat provider key |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Chat model id |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Any OpenAI-compatible endpoint |
+| `JWT_SECRET` | ephemeral locally | HS256 signing key, at least 32 bytes (required in Docker/Render profiles) |
+| `JWT_EXPIRATION_MS` | `86400000` | Token lifetime |
+| `ALLOWED_ORIGINS` | localhost origins | Comma-separated CORS origins or `*` |
+| `RAG_TOP_K` | `5` | Chunks retrieved per query |
+| `RAG_SIMILARITY_FLOOR` | `0.35` | Minimum score to route to RAG |
+| `EMBEDDING_MODEL_PATH` | Hugging Face URL | ONNX model resource (`file:`, `classpath:`, URL) |
+| `KAFKA_ENABLED` | `false` | Use Kafka instead of the in-process event transport |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | Kafka brokers |
+| `SEED_DEMO_DATA` | `true` | Seed the ACME Cloud demo documents |
+| `REQUIRE_AUTH` | `true` | Require JWT on API routes (health/auth stay public) |
+
+## API
+
+Public: `GET /api/health`, `GET /api/ping`, `POST /api/auth/register`, `POST /api/auth/login`,
+`GET /` (dashboard). Everything else needs `Authorization: Bearer <token>`.
 
 ```bash
-git clone https://github.com/Tamilselvan-19/AI-Powered-RAG-Microservices-Platform.git
-cd AI-Powered-RAG-Microservices-Platform
-```
-
-### 2. Start Kafka + Zookeeper
-
-```bash
-docker-compose up -d
-```
-
-### 3. Configure `src/main/resources/application.properties`
-
-```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/ai_microservices
-spring.datasource.username=root
-spring.datasource.password=your_mysql_password
-
-spring.ai.openai.api-key=your_groq_api_key
-spring.ai.openai.base-url=https://api.groq.com/openai/v1
-spring.ai.openai.chat.options.model=llama3-8b-8192
-
-app.jwt.secret=your_random_string_at_least_32_characters_long
-app.jwt.expiration-ms=86400000
-
-spring.kafka.bootstrap-servers=localhost:9092
-spring.kafka.consumer.group-id=ai-microservices-group
-```
-
-> 💡 Create the MySQL schema (`ai_microservices`) beforehand — JPA will create the `users` and `chat_messages` tables automatically via `ddl-auto`.
-
-### 4. Build and run
-
-```bash
-./mvnw spring-boot:run
-```
-
-> ⚠️ On first run, Spring AI Transformers downloads the local `all-MiniLM-L6-v2` embedding model (~90MB) — expect a short one-time delay.
-
-### 5. Open the app
-
-Visit **[http://localhost:8080](http://localhost:8080)** for the built-in chat/ingestion dashboard.
-
----
-
-## 🌐 API Reference
-
-All endpoints return JSON unless noted otherwise. Most routes are public for demo purposes; auth endpoints issue JWTs for protected use cases.
-
-### `POST /api/auth/register`
-
-Register a new user and receive a JWT.
-
-```bash
+# Register (returns a JWT)
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username":"alice","password":"Passw0rd123"}'
-```
+  -d '{"username":"demo_user","password":"Password1"}'
 
-### `POST /api/auth/login`
+# Ingest a document
+curl -X POST http://localhost:8080/api/ingest \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"sourceId":"refund-policy.md","content":"Refunds are accepted within 14 days."}'
 
-Authenticate and receive a JWT.
-
-```bash
-curl -X POST http://localhost:8080/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username":"alice","password":"Passw0rd123"}'
-```
-
-### `POST /api/query`
-
-Main entry point — classifies intent, retrieves context if needed, calls the LLM, persists the turn, and emits a Kafka analytics event.
-
-```bash
+# Ask a question (conversationId is optional; omit it to start a conversation)
 curl -X POST http://localhost:8080/api/query \
-  -H "Content-Type: application/json" \
-  -d '{"query":"What is our refund policy?","conversationId":"conv-1"}'
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"query":"What is the refund window?","conversationId":"conv-1"}'
+
+# Other endpoints
+GET /api/query/history/{conversationId}   # one conversation
+GET /api/query/history?page=0&size=20     # paginated history for the current user
+GET /api/query/test-retrieval?query=...   # ranked chunks + scores, no LLM call
+GET /api/documents                       # ingestion catalog
+GET /api/events?type=query.processed      # analytics event log
+GET /api/auth/me
 ```
 
-**Response:**
+`POST /api/query` returns:
+
 ```json
 {
-  "answer": "Refunds are issued within 14 days of purchase...",
+  "answer": "...",
   "intentUsed": "RAG_QUERY",
   "providerUsed": "groq",
   "fallbackTriggered": false,
-  "conversationId": "conv-1"
+  "conversationId": "conv-1",
+  "sources": [
+    { "sourceId": "refund-policy.md", "chunkIndex": 0, "score": 0.71, "snippet": "Refunds are..." }
+  ]
 }
 ```
 
-### `GET /api/query/history/{conversationId}`
+## Testing
 
-Returns the full chat history for a conversation, ordered by timestamp.
-
-### `GET /api/query/test-retrieval?query=...`
-
-Returns raw retrieved context for a query, bypassing the LLM — useful for debugging retrieval quality.
-
-### `POST /api/ingest`
-
-Synchronously chunk, embed, and store a document in the vector store.
-
-```bash
-curl -X POST http://localhost:8080/api/ingest \
-  -H "Content-Type: application/json" \
-  -d '{"content":"Our refund policy allows returns within 14 days...", "sourceId":"refund-policy.txt"}'
+```powershell
+.\mvnw.cmd test
 ```
 
-### `POST /api/chat`
+The suite covers JWT round-trips and tampering, the LLM fallback and event logging, and full HTTP
+integration tests (register -> auth -> ingest -> query -> history -> events) against a random port
+using a deterministic offline embedding model, so it needs no ONNX weights or network.
 
-Simplified single-shot chat endpoint (RAG-aware) used by the built-in web dashboard.
+## Deployment (Render)
 
-### `GET /api/test/classify?query=...`
+The included `Dockerfile` builds a small multi-stage image:
 
-Debug endpoint exposing the raw intent classification result (`RAG_QUERY` / `DIRECT_LLM`).
+- Maven/Temurin 21 build stage
+- Temurin 21 JRE runtime, non-root user
+- Quantized ONNX model baked in at `/app/models/model.onnx`
+- `render` profile by default: H2 file database and in-process events in `/app/data`
 
-### `GET /api/ping` · `GET /actuator/health`
+Create a **Web Service** from this repository with:
 
-Liveness checks.
+| Setting | Value |
+| --- | --- |
+| Runtime | Docker |
+| Dockerfile path | `./Dockerfile` |
+| Health check path | `/api/health` |
+| Plan | Free |
 
----
-
-## ⛓️ Event-Driven Ingestion (Kafka)
-
-Documents can also be ingested **asynchronously**: publishing a `DocumentIngestedEvent` to the `document.ingested` topic triggers `DocumentEventConsumer`, which chunks, embeds, and stores the content without blocking the caller. Every processed query likewise emits a `QueryProcessedEvent` on `query.processed`, giving you a stream to hook analytics, logging, or downstream services into — independent of the synchronous request/response path.
-
----
-
-## 📁 Project Structure
+Environment variables:
 
 ```
-AI-Powered-RAG-Microservices-Platform/
-├── src/main/java/com/example/AI_microservices/
-│   ├── config/          # Security, JWT, CORS, Kafka, vector store & embedding beans
-│   ├── controller/      # REST controllers (auth, chat, query, ingestion)
-│   ├── event/           # Kafka event records
-│   ├── exception/       # Global exception handling
-│   ├── model/           # JPA entities + request/response records
-│   ├── repository/      # Spring Data JPA repositories
-│   └── service/         # Intent classification, ingestion, LLM routing, Kafka producers/consumers
-├── src/main/resources/
-│   ├── application.properties
-│   └── static/index.html   # Built-in chat/ingestion dashboard
-├── docker-compose.yml   # Kafka + Zookeeper for local dev
-├── pom.xml
-└── mvnw / mvnw.cmd
+SPRING_PROFILES_ACTIVE=render
+JWT_SECRET=<random 32+ byte secret>
+GROQ_API_KEY=<optional>
+ALLOWED_ORIGINS=*
+SEED_DEMO_DATA=true
 ```
 
----
+Render's free tier has no managed MySQL or Kafka, so the deployed demo uses H2 (MySQL mode) and
+the in-process event transport; the Kafka and MySQL paths are exercised by Docker Compose. Free
+instances also have an ephemeral disk and sleep when idle, so data resets on redeploy - this is a
+demo deployment, not a durable production database.
 
-## ⚙️ Configuration
+## Project layout
 
-Key properties (`src/main/resources/application.properties`):
-
-| Property | Purpose |
-|---|---|
-| `spring.datasource.*` | MySQL connection for users + chat history |
-| `spring.ai.openai.api-key` | LLM provider key (Groq, OpenAI-compatible) |
-| `spring.ai.openai.base-url` | Set to Groq's endpoint by default (`api.groq.com/openai/v1`) |
-| `spring.ai.openai.chat.options.model` | Chat model, e.g. `llama3-8b-8192` |
-| `app.jwt.secret` / `app.jwt.expiration-ms` | JWT signing key and token lifetime |
-| `spring.kafka.bootstrap-servers` | Kafka broker address |
-| `spring.data.redis.host` / `port` | Reserved for intent-classification caching |
-| `ALLOWED_ORIGINS` | CORS allow-list for frontend origins |
-
-> 🔑 Because the LLM client is Spring AI's OpenAI integration pointed at a custom `base-url`, swapping providers (OpenAI, Groq, or any OpenAI-compatible host) is a one-line config change.
-
----
-
-## 🧪 Testing
-
-```bash
-./mvnw test
+```
+src/main/java/com/example/AI_microservices
+  config/        security, JWT, CORS, Kafka, vector store, embedding
+  controller/    auth, ingestion, query/history, events, system health
+  embedding/     ONNX Runtime embedding model (tokenizer + mean pooling)
+  event/         Kafka event records
+  exception/     global JSON error handling
+  model/         JPA entities and API records
+  repository/    Spring Data JPA repositories
+  service/       RAG pipeline, retrieval, intent routing, LLM router,
+                 event publishers/consumers, chat history, demo seeding
+src/main/resources
+  application.yml, application-docker.yml, application-render.yml
+  onnx/all-MiniLM-L6-v2/tokenizer.json
+  static/index.html   # dashboard
 ```
 
----
+## Notes and limitations
 
-## ⚠️ Disclaimer
-
-> This project is intended for **educational and demonstration purposes**. Default credentials, in-memory vector storage, and permissive CORS/public-endpoint settings are suited for local development — review and harden security, secrets management, and persistence choices before any production use.
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Commit your changes: `git commit -m 'Add your feature'`
-4. Push and open a Pull Request
-
----
-
-## 👤 Author
-
-**Tamilselvan** — [@Tamilselvan-19](https://github.com/Tamilselvan-19)
-
----
-
-<div align="center">
-  <sub>Built with ❤️ using Spring Boot · Spring AI · Kafka · MySQL · Groq</sub>
-</div>
+- Embeddings run locally with ONNX Runtime; the chat completion needs an external
+  OpenAI-compatible provider (Groq by default).
+- The vector store is the in-memory `SimpleVectorStore` with file snapshots - right-sized for a
+  demo, not a distributed vector database.
+- H2 is used for local zero-config runs and the free Render deployment; MySQL is the
+  Docker/production profile.
+- Kafka consumers only activate when `KAFKA_ENABLED=true` (the `docker` profile does this).

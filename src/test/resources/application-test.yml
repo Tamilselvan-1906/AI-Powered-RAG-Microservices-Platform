@@ -1,0 +1,16 @@
+# Test profile: offline embedding model, no demo seeding, in-memory storage.
+app:
+  embedding:
+    provider: deterministic
+  seed-demo-data: false
+  rag:
+    similarity-floor: 0.0
+  jwt:
+    secret: test-only-secret-key-with-at-least-32-bytes-1234567890
+    allow-ephemeral-secret: true
+  vector-store:
+    persist: false
+  events:
+    max-entries: 100
+  security:
+    require-auth: true

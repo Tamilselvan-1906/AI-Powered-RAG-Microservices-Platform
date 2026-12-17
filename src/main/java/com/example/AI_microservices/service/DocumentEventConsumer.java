@@ -1,32 +1,41 @@
 package com.example.AI_microservices.service;
 
 import com.example.AI_microservices.event.DocumentIngestedEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Consumes {@code document.ingested} analytics events. Only active when Kafka is enabled
+ * (see KafkaConfig + @EnableKafka).
+ */
 @Service
 public class DocumentEventConsumer {
 
-    private final DocumentIngestionService documentIngestionService;
+    private static final Logger log = LoggerFactory.getLogger(DocumentEventConsumer.class);
 
-    public DocumentEventConsumer(DocumentIngestionService documentIngestionService) {
-        this.documentIngestionService = documentIngestionService;
+    private final EventLogService eventLogService;
+
+    public DocumentEventConsumer(EventLogService eventLogService) {
+        this.eventLogService = eventLogService;
     }
 
-    @KafkaListener(topics = "document.ingested", groupId = "document-processing-group")
+    @KafkaListener(
+            id = "document-ingested-consumer",
+            topics = "${app.kafka.topics.document-ingested:document.ingested}",
+            groupId = "${app.kafka.consumer-group:ai-rag-platform}")
     public void handleDocumentIngested(DocumentIngestedEvent event) {
-        System.out.println("📥 ====================================");
-        System.out.println("📥 KAFKA CONSUMER TRIGGERED");
-        System.out.println("📥 Processing document async: " + event.sourceId());
-        System.out.println("📥 Content length: " + event.content().length());
+        log.info("Consumed document.ingested event: sourceId={}, contentLength={}",
+                event.sourceId(), event.content() == null ? 0 : event.content().length());
 
-        try {
-            int chunks = documentIngestionService.ingest(event.content(), event.sourceId());
-            System.out.println("✅ Document processed: " + event.sourceId() + " → " + chunks + " chunks created");
-        } catch (Exception e) {
-            System.err.println("❌ FAILED to process document: " + event.sourceId());
-            e.printStackTrace();
-        }
-        System.out.println("📥 ====================================");
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("sourceId", event.sourceId());
+        payload.put("contentLength", event.content() == null ? 0 : event.content().length());
+        payload.put("eventTimestamp", event.timestamp());
+        eventLogService.record("document.ingested", "kafka", payload);
     }
 }

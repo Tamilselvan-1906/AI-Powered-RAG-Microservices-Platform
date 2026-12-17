@@ -1,0 +1,35 @@
+# Render deployment profile.
+# Render's free tier does not include managed MySQL or Kafka, so this profile runs
+# with H2 (MySQL compatibility mode, file-backed in /tmp) and the in-process event
+# transport. The Docker Compose profile exercises the full MySQL + Kafka topology.
+spring:
+  datasource:
+    url: jdbc:h2:file:${APP_DATA_DIR:/tmp}/ragdb;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+  ai:
+    openai:
+      api-key: ${GROQ_API_KEY:local-no-key}
+      base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+      chat:
+        options:
+          model: ${GROQ_MODEL:openai/gpt-oss-20b}
+
+app:
+  data-dir: ${APP_DATA_DIR:/tmp}
+  vector-store:
+    path: ${VECTOR_STORE_PATH:${APP_DATA_DIR:/tmp}/vector-store.json}
+    persist: true
+  embedding:
+    # Baked into the Docker image at build time (see Dockerfile).
+    model-resource: ${EMBEDDING_MODEL_PATH:file:/app/models/model.onnx}
+    cache-dir: ${EMBEDDING_CACHE_DIR:${APP_DATA_DIR:/tmp}/onnx-cache}
+  jwt:
+    allow-ephemeral-secret: false
+  kafka:
+    enabled: false
+  seed-demo-data: ${SEED_DEMO_DATA:true}
